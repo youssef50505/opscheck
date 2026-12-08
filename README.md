@@ -131,4 +131,4 @@ Each check is a function that records one line. Adding a check means adding a na
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT, © 2026 Youssef Hassan. See [LICENSE](LICENSE).
