@@ -1,35 +1,38 @@
 #!/usr/bin/env bash
 # Renderers: text, json and a single file html report.
 # shellcheck shell=bash
+# shellcheck disable=SC2153  # C_OK, OVERALL and the counts come from lib/common.sh
 # shellcheck disable=SC2034  # these names are used by the files that source this one
 
-status_colour() {
-  case "$1" in
-    ok) printf '%s' "$C_OK" ;;
-    warn) printf '%s' "$C_WARN" ;;
-    fail) printf '%s' "$C_FAIL" ;;
-    *) printf '%s' "$C_SKIP" ;;
-  esac
-}
+# Filled by count_all in lib/common.sh, once per report.
+OVERALL="" N_OK=0 N_WARN=0 N_FAIL=0 N_SKIP=0
 
 render_text() {
-  local i status
-  printf '%sopscheck %s%s  %s  %s\n\n' "$C_BOLD" "$VERSION" "$C_OFF" "$(hostname 2>/dev/null || printf host)" "$(date '+%Y-%m-%d %H:%M %Z')"
+  local i status colour
+  count_all
+  printf '%sopscheck %s%s  %s  %s\n\n' "$C_BOLD" "$VERSION" "$C_OFF" "${OPS_HOST:-host}" "$(date '+%Y-%m-%d %H:%M %Z')"
   printf '%-6s  %-12s  %s\n' "STATUS" "CHECK" "SUMMARY"
   for i in "${!REC_IDS[@]}"; do
     status=${REC_STATUS[$i]}
-    printf '%s%-6s%s  %-12s  %s\n' "$(status_colour "$status")" "$status" "$C_OFF" "${REC_IDS[$i]}" "${REC_SUMMARY[$i]}"
+    case "$status" in
+      ok) colour=$C_OK ;;
+      warn) colour=$C_WARN ;;
+      fail) colour=$C_FAIL ;;
+      *) colour=$C_SKIP ;;
+    esac
+    printf '%s%-6s%s  %-12s  %s\n' "$colour" "$status" "$C_OFF" "${REC_IDS[$i]}" "${REC_SUMMARY[$i]}"
   done
   printf '\n%s: %s ok, %s warn, %s fail, %s skip\n' \
-    "$(overall_status)" "$(count_status ok)" "$(count_status warn)" "$(count_status fail)" "$(count_status skip)"
+    "$OVERALL" "$N_OK" "$N_WARN" "$N_FAIL" "$N_SKIP"
 }
 
 render_json() {
   local i first=1
+  count_all
   printf '{"tool":"opscheck","version":"%s","host":"%s","generated_at":"%s","overall":"%s",' \
-    "$VERSION" "$(json_escape "$(hostname 2>/dev/null || printf host)")" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$(overall_status)"
+    "$VERSION" "$(json_escape "${OPS_HOST:-host}")" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$OVERALL"
   printf '"counts":{"ok":%s,"warn":%s,"fail":%s,"skip":%s},"checks":[' \
-    "$(count_status ok)" "$(count_status warn)" "$(count_status fail)" "$(count_status skip)"
+    "$N_OK" "$N_WARN" "$N_FAIL" "$N_SKIP"
   for i in "${!REC_IDS[@]}"; do
     [ "$first" -eq 0 ] && printf ','
     first=0
@@ -40,28 +43,35 @@ render_json() {
   printf ']}\n'
 }
 
+# html_rows - one table row per record. Everything that came from the host is
+# escaped: a mount point, a process name or a distribution name can contain
+# markup, and the report is meant to be opened in a browser.
 html_rows() {
-  local i status detail
+  local i status id summary detail
   for i in "${!REC_IDS[@]}"; do
     status=${REC_STATUS[$i]}
-    detail=${REC_DETAIL[$i]}
+    html_escape_to id "${REC_IDS[$i]}"
+    html_escape_to summary "${REC_SUMMARY[$i]}"
+    html_escape_to detail "${REC_DETAIL[$i]}"
     printf '<tr><td><span class="pill %s">%s</span></td><td class="id">%s</td><td>%s</td><td class="detail">%s</td></tr>\n' \
-      "$status" "$status" "${REC_IDS[$i]}" "${REC_SUMMARY[$i]}" "$detail"
+      "$status" "$status" "$id" "$summary" "$detail"
   done
 }
 
 render_html() {
-  local generated overall rows
+  local generated overall rows host
   generated=$(date '+%Y-%m-%d %H:%M %Z')
-  overall=$(overall_status)
+  count_all
+  overall=$OVERALL
   rows=$(html_rows)
+  host=$(html_escape "${OPS_HOST:-host}")
   cat <<HTML
 <!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>opscheck · $(hostname 2>/dev/null || printf host)</title>
+<title>opscheck · ${host}</title>
 <style>
 :root{--ink:#0b1220;--muted:#5b6472;--line:#e4e7ee;--bg:#f5f6f8;--card:#fff;
 --ok:#067647;--ok-bg:#ecfdf3;--warn:#b54708;--warn-bg:#fffaeb;--fail:#b42318;--fail-bg:#fef3f2;--skip:#475467;--skip-bg:#f2f4f7}
@@ -95,14 +105,14 @@ footer{color:var(--muted);font-size:12px;margin-top:18px;display:flex;justify-co
 <body><div class="wrap">
 <header>
   <h1>opscheck<span>host audit</span></h1>
-  <div class="chip">$(hostname 2>/dev/null || printf host) · ${generated}</div>
+  <div class="chip">${host} · ${generated}</div>
 </header>
 <div class="cards">
   <div class="card"><div class="k">Overall</div><div class="v big ${overall}">${overall}</div></div>
-  <div class="card"><div class="k">Passed</div><div class="v">$(count_status ok)</div></div>
-  <div class="card"><div class="k">Warnings</div><div class="v">$(count_status warn)</div></div>
-  <div class="card"><div class="k">Failures</div><div class="v">$(count_status fail)</div></div>
-  <div class="card"><div class="k">Skipped</div><div class="v">$(count_status skip)</div></div>
+  <div class="card"><div class="k">Passed</div><div class="v">$N_OK</div></div>
+  <div class="card"><div class="k">Warnings</div><div class="v">$N_WARN</div></div>
+  <div class="card"><div class="k">Failures</div><div class="v">$N_FAIL</div></div>
+  <div class="card"><div class="k">Skipped</div><div class="v">$N_SKIP</div></div>
 </div>
 <div class="panel">
 <table>

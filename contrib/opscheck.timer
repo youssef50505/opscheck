@@ -1,0 +1,10 @@
+[Unit]
+Description=Run the opscheck host audit every morning
+
+[Timer]
+OnCalendar=*-*-* 06:17:00
+RandomizedDelaySec=300
+Persistent=true
+
+[Install]
+WantedBy=timers.target

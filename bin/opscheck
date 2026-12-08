@@ -2,8 +2,11 @@
 # opscheck - audit a Linux host and write a report. Read only.
 set -uo pipefail
 
-VERSION="1.0.0"
+VERSION="1.1.0"
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+
+# Seconds the package manager may take when the updates check asks it something.
+CHECK_TIMEOUT=${OPSCHECK_TIMEOUT:-20}
 
 # shellcheck source=../lib/common.sh
 . "$ROOT/lib/common.sh"
@@ -25,10 +28,15 @@ Usage: opscheck [options]
   -f, --format FORMAT   text (default), json or html
   -o, --out FILE        write the report to FILE instead of stdout
   -c, --checks LIST     run only these checks, comma separated
+  -t, --timeout SECS    how long the package manager may take (default: 20)
   -l, --list            list the checks and exit
       --no-color        plain text output
   -V, --version         print the version
   -h, --help            this text
+
+Environment:
+  OPSCHECK_TIMEOUT   same as --timeout
+  NO_COLOR           any value turns the colours off
 
 Exit status: 0 when nothing failed, 1 when a check failed, 2 on a usage error.
 
@@ -44,19 +52,34 @@ die() {
   exit 2
 }
 
+# need_value OPTION COUNT -> stop unless a value follows the option.
+# It runs in this shell, not a subshell, so the usage error really exits.
+need_value() {
+  [ "$2" -ge 2 ] || die "missing value for $1"
+}
+
 while [ "$#" -gt 0 ]; do
   case "$1" in
     -f | --format)
-      FORMAT=${2:-}
-      shift 2 || die "missing value for $0"
+      need_value "$1" "$#"
+      FORMAT=$2
+      shift 2
       ;;
     -o | --out)
-      OUT=${2:-}
-      shift 2 || die "missing value for $0"
+      need_value "$1" "$#"
+      OUT=$2
+      shift 2
+      ;;
+    -t | --timeout)
+      need_value "$1" "$#"
+      CHECK_TIMEOUT=$2
+      shift 2
       ;;
     -c | --checks)
-      IFS=, read -r -a SELECTED <<<"${2:-}"
-      shift 2 || die "missing value for $0"
+      [ "$#" -ge 2 ] || die "missing value for $1"
+      [ -n "${2:-}" ] || die "$1 needs at least one check name"
+      IFS=, read -r -a SELECTED <<<"$2"
+      shift 2
       ;;
     -l | --list)
       printf '%s\n' "${CHECKS[@]}"
@@ -86,6 +109,18 @@ case "$FORMAT" in
   *) die "unknown format: $FORMAT (use text, json or html)" ;;
 esac
 
+case "$CHECK_TIMEOUT" in
+  '' | *[!0-9]*) die "timeout must be a whole number of seconds, not '$CHECK_TIMEOUT'" ;;
+esac
+[ "$CHECK_TIMEOUT" -gt 0 ] || die "timeout must be more than 0 seconds"
+
+if [ -n "$OUT" ]; then
+  out_dir=$(dirname -- "$OUT")
+  [ -d "$OUT" ] && die "$OUT is a directory, give a file name"
+  [ -d "$out_dir" ] || die "no such directory: $out_dir"
+  [ -w "$out_dir" ] || die "cannot write in $out_dir"
+fi
+
 if [ "${#SELECTED[@]}" -gt 0 ]; then
   for name in "${SELECTED[@]}"; do
     found=0
@@ -103,7 +138,7 @@ case "$FORMAT" in
   text) render_text ;;
   json) render_json ;;
   html) render_html ;;
-esac >"${OUT:-/dev/stdout}"
+esac >"${OUT:-/dev/stdout}" || die "cannot write the report to ${OUT:-stdout}"
 
 if [ "$(count_status fail)" -gt 0 ]; then
   exit 1

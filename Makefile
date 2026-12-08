@@ -1,8 +1,10 @@
 PREFIX ?= /usr/local
 
-.PHONY: all test lint report install uninstall
+.PHONY: all test lint report install uninstall check
 
 all: lint test
+
+check: all
 
 test:
 	bash tests/run.sh
@@ -23,3 +25,4 @@ install:
 uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/bin/opscheck
 	rm -rf $(DESTDIR)$(PREFIX)/lib/opscheck
+	-rmdir $(DESTDIR)$(PREFIX)/bin 2>/dev/null || true

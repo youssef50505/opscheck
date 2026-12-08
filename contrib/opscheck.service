@@ -1,0 +1,13 @@
+[Unit]
+Description=opscheck host audit
+Documentation=https://github.com/youssef50505/opscheck
+After=network-online.target
+
+[Service]
+Type=oneshot
+Environment=NO_COLOR=1
+Environment=OPSCHECK_TIMEOUT=20
+ExecStart=/usr/local/bin/opscheck --format json --out /var/log/opscheck/report.json
+# A failing check makes opscheck exit 1. That is a finding, not a broken unit.
+SuccessExitStatus=0 1
+Nice=10

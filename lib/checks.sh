@@ -6,7 +6,7 @@ CHECKS=(os uptime load memory swap disk inodes users ssh units firewall selinux 
 
 check_os() {
   local name kernel arch
-  name=$( ( . /etc/os-release 2>/dev/null && printf '%s' "${PRETTY_NAME:-${NAME:-unknown}}" ) || printf 'unknown' )
+  name=$(os_pretty_name /etc/os-release)
   kernel=$(uname -r)
   arch=$(uname -m)
   record os ok "$name" "kernel $kernel on $arch"
@@ -58,17 +58,14 @@ check_swap() {
 
 check_disk() {
   local worst=0 worst_mount="" pct mount detail="" status
-  while read -r pct mount; do
-    pct=${pct%\%}
+  while IFS=$'\t' read -r pct mount; do
     [ -n "$pct" ] || continue
     if [ "$pct" -gt "$worst" ]; then
       worst=$pct
       worst_mount=$mount
     fi
     detail="$detail $mount ${pct}%"
-  done <<EOF
-$(df -P -x tmpfs -x devtmpfs -x squashfs -x overlay 2>/dev/null | awk 'NR > 1 { print $5, $6 }')
-EOF
+  done < <(df_mounts)
   if [ -z "$worst_mount" ]; then
     record disk skip "no local filesystem found" "df returned nothing"
     return 0
@@ -78,15 +75,20 @@ EOF
 }
 
 check_inodes() {
-  local worst=0 pct mount
-  while read -r pct mount; do
-    pct=${pct%\%}
+  local worst=0 worst_mount="" pct mount status
+  while IFS=$'\t' read -r pct mount; do
     [ -n "$pct" ] || continue
-    [ "$pct" -gt "$worst" ] && worst=$pct
-  done <<EOF
-$(df -P -i -x tmpfs -x devtmpfs -x squashfs -x overlay 2>/dev/null | awk 'NR > 1 { print $5, $6 }')
-EOF
-  record inodes "$(grade_percent "$worst" 80 90)" "worst inode use ${worst}%" "an inode exhaustion looks like a full disk"
+    if [ "$pct" -gt "$worst" ]; then
+      worst=$pct
+      worst_mount=$mount
+    fi
+  done < <(df_mounts inodes)
+  if [ -z "$worst_mount" ]; then
+    record inodes skip "no local filesystem found" "df -i returned nothing"
+    return 0
+  fi
+  status=$(grade_percent "$worst" 80 90)
+  record inodes "$status" "worst inode use ${worst}%" "mount $worst_mount, an inode exhaustion looks like a full disk"
 }
 
 check_users() {
@@ -132,24 +134,34 @@ check_units() {
 }
 
 check_firewall() {
-  local detail
+  local rules lines
   if have firewall-cmd && firewall-cmd --state >/dev/null 2>&1; then
     record firewall ok "firewalld is running" "zones: $(firewall-cmd --get-active-zones 2>/dev/null | head -1)"
     return 0
   fi
   if have nft; then
-    detail=$(nft list ruleset 2>/dev/null | wc -l | tr -d ' ')
-    if [ "${detail:-0}" -gt 0 ]; then
-      record firewall ok "nftables rules loaded" "$detail lines of ruleset"
+    # A permission error is not "no rules": saying so would hide a firewall that
+    # is loaded and simply not readable by this user.
+    if ! rules=$(nft list ruleset 2>/dev/null); then
+      record firewall skip "nftables ruleset not readable" "nft list ruleset failed, run opscheck as root to grade the firewall"
+      return 0
+    fi
+    lines=$(printf '%s\n' "$rules" | grep -c '[^[:space:]]' || true)
+    if [ "${lines:-0}" -gt 0 ]; then
+      record firewall ok "nftables rules loaded" "$lines lines of ruleset"
     else
       record firewall warn "nftables loaded no rules" "nft list ruleset is empty"
     fi
     return 0
   fi
   if have iptables; then
-    detail=$(iptables -S 2>/dev/null | wc -l | tr -d ' ')
-    if [ "${detail:-0}" -gt 1 ]; then
-      record firewall ok "iptables rules loaded" "$detail rules"
+    if ! rules=$(iptables -S 2>/dev/null); then
+      record firewall skip "iptables rules not readable" "iptables -S failed, run opscheck as root to grade the firewall"
+      return 0
+    fi
+    lines=$(printf '%s\n' "$rules" | grep -c '[^[:space:]]' || true)
+    if [ "${lines:-0}" -gt 1 ]; then
+      record firewall ok "iptables rules loaded" "$lines rules"
     else
       record firewall warn "iptables has no rules" "iptables -S shows only the default chains"
     fi
@@ -199,11 +211,13 @@ check_processes() {
 }
 
 check_updates() {
-  local count
+  local count tool
   if have apt-get; then
-    count=$(timeout 20 apt-get -s -o Debug::NoLocking=1 -o APT::Get::List-Cleanup=0 upgrade 2>/dev/null | grep -c '^Inst ' || true)
+    tool=apt
+    count=$(timeout "$CHECK_TIMEOUT" apt-get -s -o Debug::NoLocking=1 -o APT::Get::List-Cleanup=0 upgrade 2>/dev/null | count_update_lines apt)
   elif have dnf; then
-    count=$(timeout 20 dnf -q check-update 2>/dev/null | grep -c '^[a-zA-Z0-9]' || true)
+    tool=dnf
+    count=$(timeout "$CHECK_TIMEOUT" dnf -q check-update 2>/dev/null | count_update_lines dnf)
   else
     record updates skip "no package manager found" "looked for apt-get and dnf"
     return 0
@@ -211,7 +225,7 @@ check_updates() {
   if [ "${count:-0}" -eq 0 ]; then
     record updates ok "no pending updates" "the package manager reports nothing to upgrade"
   else
-    record updates warn "$count package(s) can be upgraded" "run the upgrade in a maintenance window"
+    record updates warn "$count package(s) can be upgraded" "run the upgrade in a maintenance window (checked with $tool, timeout ${CHECK_TIMEOUT}s)"
   fi
 }
 

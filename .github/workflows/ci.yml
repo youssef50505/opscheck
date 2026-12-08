@@ -11,19 +11,36 @@ permissions:
 
 jobs:
   test:
-    name: shellcheck and tests
+    name: shellcheck ${{ matrix.shellcheck }} and tests
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Pinned linter, so a new shellcheck release cannot turn the build red
+        # on its own. Bump this on purpose.
+        shellcheck: ["v0.11.0"]
     steps:
       - uses: actions/checkout@v4
-      - name: Install shellcheck
-        run: sudo apt-get update -qq && sudo apt-get install -y shellcheck
+      - name: Install shellcheck ${{ matrix.shellcheck }}
+        env:
+          SC_VERSION: ${{ matrix.shellcheck }}
+        run: |
+          url="https://github.com/koalaman/shellcheck/releases/download/${SC_VERSION}/shellcheck-${SC_VERSION}.linux.x86_64.tar.xz"
+          curl -fsSL "$url" | tar -xJ
+          sudo install -m 0755 "shellcheck-${SC_VERSION}/shellcheck" /usr/local/bin/shellcheck
+          shellcheck --version
       - name: Lint
         run: shellcheck -x bin/opscheck lib/*.sh tests/run.sh
       - name: Test
         run: bash tests/run.sh
-      - name: Smoke the report
+      - name: Smoke the reports
         run: |
           ./bin/opscheck --format json | python3 -m json.tool > /dev/null
           ./bin/opscheck --format html --out /tmp/report.html
           test -s /tmp/report.html
           ./bin/opscheck --format text | tail -3
+      - name: Install and run the installed copy
+        run: |
+          make install PREFIX="$HOME/prefix"
+          "$HOME/prefix/bin/opscheck" --version
+          "$HOME/prefix/bin/opscheck" --checks os,disk --format json | python3 -m json.tool > /dev/null
