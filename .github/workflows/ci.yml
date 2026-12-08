@@ -1,0 +1,29 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: shellcheck and tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install shellcheck
+        run: sudo apt-get update -qq && sudo apt-get install -y shellcheck
+      - name: Lint
+        run: shellcheck -x bin/opscheck lib/*.sh tests/run.sh
+      - name: Test
+        run: bash tests/run.sh
+      - name: Smoke the report
+        run: |
+          ./bin/opscheck --format json | python3 -m json.tool > /dev/null
+          ./bin/opscheck --format html --out /tmp/report.html
+          test -s /tmp/report.html
+          ./bin/opscheck --format text | tail -3
