@@ -204,7 +204,9 @@ Each check is a function that records one line. Adding a check means adding a na
 
 - Fixed: `units` skipped a degraded systemd as "not reachable". `systemctl is-system-running` exits non zero for `degraded`, the state a failed unit leaves behind, so the check reported `skip` on exactly the host it exists for. It now reads the state rather than the exit code, and still skips when systemd is absent or offline.
 - Fixed: `updates` reported "no pending updates" when the package manager failed to answer, for example `E: dpkg was interrupted, you must manually run dpkg --configure -a`. A failed run is now a `skip` with the exit code, and `dnf`'s exit code 100, which means it has updates to report, is read as an answer instead of a failure.
-- Tests: 65 to 75 assertions, with a fake `systemctl` and `apt-get` on `PATH` so the graded paths are covered without a host that has them.
+- Fixed: the HTML report escaped host text the old way only. bash 5.2 added the `patsub_replacement` option, where `&` in a `${x//a/b}` replacement means the text that matched, and bash 5.3 turns it on by default, so `${s//</&lt;}` inserted `<lt;` and the report showed mangled text instead of escaped text. The escaping now turns that option off for its own work, so the same report comes out on bash 4.1 through 5.3.
+- Fixed: the suite asserted that a full run exits zero, which is only true on a host with nothing to report. It now checks that the JSON report is produced and that a selection which cannot fail exits zero, and the exit code of a full run is left to the host.
+- Tests: 65 to 77 assertions, with a fake `systemctl` and `apt-get` on `PATH` so the graded paths are covered without a host that has them, and a case that turns `patsub_replacement` on where bash has it.
 
 ### 1.1.0
 

@@ -147,6 +147,15 @@ assert_eq "drops newlines" "one line" "$(json_escape $'one\nline')"
 ctl=$(printf 'a\001b')
 assert_eq "drops control characters" "ab" "$(json_escape "$ctl")"
 
+# bash 5.2 can be told that & in a replacement means the matched text, and bash
+# 5.3 turns that on by default. The escaping must not depend on it being off.
+if shopt -s patsub_replacement 2>/dev/null; then
+  assert_eq "html escapes tags with patsub_replacement on" "&lt;b&gt;bold&lt;/b&gt;" "$(html_escape '<b>bold</b>')"
+  shopt -u patsub_replacement
+else
+  printf 'skip patsub_replacement does not exist in bash %s\n' "${BASH_VERSION%%.*}"
+fi
+
 # --- record store ------------------------------------------------------------
 record alpha ok "fine" "detail"
 record beta fail "broken" "detail"
@@ -238,12 +247,15 @@ assert_contains "the help explains the timeout" "--timeout" "$("$ROOT/bin/opsche
 assert_eq "help exits zero" "0" "$?"
 assert_contains "the list names a check" "inodes" "$("$ROOT/bin/opscheck" --list)"
 
-if json=$("$ROOT/bin/opscheck" --format json 2>/dev/null); then
-  assert_contains "json names the tool" '"tool":"opscheck"' "$json"
-else
-  FAIL=$((FAIL + 1))
-  printf 'FAIL json run exited non zero\n'
-fi
+# A full run exits 1 when any check fails, which depends on the host, so the
+# report has to be judged on its content and the exit code on a selection whose
+# verdict cannot change.
+json=$("$ROOT/bin/opscheck" --format json 2>/dev/null)
+assert_eq "a full run exits 0 or 1, never a usage error" "yes" \
+  "$(case $? in 0 | 1) printf yes ;; *) printf no ;; esac)"
+assert_contains "json names the tool" '"tool":"opscheck"' "$json"
+"$ROOT/bin/opscheck" --checks os --format json >/dev/null 2>&1
+assert_eq "a selection that cannot fail exits zero" "0" "$?"
 if printf '%s' "$json" | python3 -m json.tool >/dev/null 2>&1; then
   PASS=$((PASS + 1))
   printf 'ok   json parses\n'

@@ -214,12 +214,22 @@ pm_answered() {
 # printf -v keeps it in this shell; the report escapes every cell of every row,
 # so a subshell per cell would cost more than the checks do.
 html_escape_to() {
-  local s=${2:-}
+  local s=${2:-} patsub=0
+  # bash 5.2 added patsub_replacement, where an & in a ${x//a/b} replacement
+  # means the text that matched, and bash 5.3 turns it on by default. With it
+  # on, ${s//</&lt;} inserts "<lt;", so the report shows mangled text instead of
+  # the escaped text. This escaping is written for the older meaning, so it
+  # turns the option off for its own work and puts it back afterwards.
+  if shopt -q patsub_replacement 2>/dev/null; then
+    patsub=1
+    shopt -u patsub_replacement
+  fi
   s=${s//&/&amp;}
   s=${s//</&lt;}
   s=${s//>/&gt;}
   s=${s//\"/&quot;}
   s=${s//\'/&#39;}
+  [ "$patsub" -eq 1 ] && shopt -s patsub_replacement
   printf -v "$1" '%s' "$s"
 }
 
