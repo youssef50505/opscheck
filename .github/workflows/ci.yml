@@ -38,14 +38,19 @@ jobs:
           set -uo pipefail
           # Exit 1 means a check found something on this runner, which is the
           # tool doing its job. Only exit 2, a usage error, is a broken build.
-          ./bin/opscheck --format json > /tmp/report.json; rc=$?
+          # The runner starts the shell with -e, so each run is guarded with ||
+          # rather than a trailing `rc=$?`, which -e would never reach.
+          rc=0
+          ./bin/opscheck --format json > /tmp/report.json || rc=$?
           test "$rc" -le 1
           python3 -m json.tool < /tmp/report.json > /dev/null
           python3 -c "import json; [print(c['id'], c['status'], c['summary']) for c in json.load(open('/tmp/report.json'))['checks'] if c['status'] not in ('ok', 'skip')]"
-          ./bin/opscheck --format html --out /tmp/report.html; rc=$?
+          rc=0
+          ./bin/opscheck --format html --out /tmp/report.html || rc=$?
           test "$rc" -le 1
           test -s /tmp/report.html
-          ./bin/opscheck --format text > /tmp/report.txt; rc=$?
+          rc=0
+          ./bin/opscheck --format text > /tmp/report.txt || rc=$?
           test "$rc" -le 1
           tail -3 /tmp/report.txt
       - name: Install and run the installed copy
