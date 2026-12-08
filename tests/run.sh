@@ -180,6 +180,7 @@ esac
 exit 0
 SH
 chmod +x "$tmp/fake/systemctl"
+# shellcheck disable=SC2034  # the record store is read by the checks and the renderers
 REC_IDS=() REC_STATUS=() REC_SUMMARY=() REC_DETAIL=()
 PATH="$tmp/fake:$PATH" check_units
 assert_eq "a degraded systemd is graded, not skipped" "fail" "${REC_STATUS[0]}"
@@ -191,6 +192,7 @@ printf 'offline\n'
 exit 1
 SH
 chmod +x "$tmp/fake/systemctl"
+# shellcheck disable=SC2034  # the record store is read by the checks and the renderers
 REC_IDS=() REC_STATUS=() REC_SUMMARY=() REC_DETAIL=()
 PATH="$tmp/fake:$PATH" check_units
 assert_eq "systemd offline is a skip" "skip" "${REC_STATUS[0]}"
@@ -203,6 +205,7 @@ printf 'Inst curl [7.81.0-1] (7.81.0-1ubuntu1.15 Ubuntu:22.04/jammy-updates [amd
 exit 0
 SH
 chmod +x "$tmp/fake/apt-get"
+# shellcheck disable=SC2034  # the record store is read by the checks and the renderers
 REC_IDS=() REC_STATUS=() REC_SUMMARY=() REC_DETAIL=()
 PATH="$tmp/fake:$PATH" check_updates
 assert_eq "two pending updates are a warn" "warn" "${REC_STATUS[0]}"
@@ -214,6 +217,7 @@ printf 'E: dpkg was interrupted, you must manually run dpkg --configure -a\n' >&
 exit 100
 SH
 chmod +x "$tmp/fake/apt-get"
+# shellcheck disable=SC2034  # the record store is read by the checks and the renderers
 REC_IDS=() REC_STATUS=() REC_SUMMARY=() REC_DETAIL=()
 PATH="$tmp/fake:$PATH" check_updates
 assert_eq "a package manager that fails is a skip, not a pass" "skip" "${REC_STATUS[0]}"
