@@ -200,6 +200,16 @@ count_update_lines() {
   esac
 }
 
+# pm_answered TOOL RC -> true when the package manager ran and printed an answer.
+# dnf exits 100 when it has updates to report, which is an answer and not a
+# failure, so a plain "did it exit zero" test would hide real pending updates.
+pm_answered() {
+  local tool=$1 rc=$2
+  [ "$rc" -eq 0 ] && return 0
+  [ "$tool" = dnf ] && [ "$rc" -eq 100 ] && return 0
+  return 1
+}
+
 # html_escape_to VARNAME STRING -> put the HTML-safe text in VARNAME.
 # printf -v keeps it in this shell; the report escapes every cell of every row,
 # so a subshell per cell would cost more than the checks do.

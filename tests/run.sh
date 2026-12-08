@@ -167,8 +167,68 @@ else
 fi
 assert_contains "html has a doctype" "<!doctype html>" "$(render_html | head -1)"
 
+# --- check_units -------------------------------------------------------------
+# A degraded systemd is the case this check exists for: it must be graded, not
+# skipped as an unreachable one.
+mkdir -p "$tmp/fake"
+cat >"$tmp/fake/systemctl" <<'SH'
+#!/usr/bin/env bash
+case "$1" in
+  is-system-running) printf 'degraded\n'; exit 1 ;;
+  --failed) printf 'cron.service loaded failed failed cron\nnginx.service loaded failed failed nginx\n' ;;
+esac
+exit 0
+SH
+chmod +x "$tmp/fake/systemctl"
+REC_IDS=() REC_STATUS=() REC_SUMMARY=() REC_DETAIL=()
+PATH="$tmp/fake:$PATH" check_units
+assert_eq "a degraded systemd is graded, not skipped" "fail" "${REC_STATUS[0]}"
+assert_contains "the failed unit count reaches the summary" "2 failed" "${REC_SUMMARY[0]}"
+
+cat >"$tmp/fake/systemctl" <<'SH'
+#!/usr/bin/env bash
+printf 'offline\n'
+exit 1
+SH
+chmod +x "$tmp/fake/systemctl"
+REC_IDS=() REC_STATUS=() REC_SUMMARY=() REC_DETAIL=()
+PATH="$tmp/fake:$PATH" check_units
+assert_eq "systemd offline is a skip" "skip" "${REC_STATUS[0]}"
+
+# --- check_updates -----------------------------------------------------------
+cat >"$tmp/fake/apt-get" <<'SH'
+#!/usr/bin/env bash
+printf 'Inst libc6 [2.35-0ubuntu3] (2.35-0ubuntu3.1 Ubuntu:22.04/jammy-updates [amd64])\n'
+printf 'Inst curl [7.81.0-1] (7.81.0-1ubuntu1.15 Ubuntu:22.04/jammy-updates [amd64])\n'
+exit 0
+SH
+chmod +x "$tmp/fake/apt-get"
+REC_IDS=() REC_STATUS=() REC_SUMMARY=() REC_DETAIL=()
+PATH="$tmp/fake:$PATH" check_updates
+assert_eq "two pending updates are a warn" "warn" "${REC_STATUS[0]}"
+assert_contains "the pending count reaches the summary" "2 package(s)" "${REC_SUMMARY[0]}"
+
+cat >"$tmp/fake/apt-get" <<'SH'
+#!/usr/bin/env bash
+printf 'E: dpkg was interrupted, you must manually run dpkg --configure -a\n' >&2
+exit 100
+SH
+chmod +x "$tmp/fake/apt-get"
+REC_IDS=() REC_STATUS=() REC_SUMMARY=() REC_DETAIL=()
+PATH="$tmp/fake:$PATH" check_updates
+assert_eq "a package manager that fails is a skip, not a pass" "skip" "${REC_STATUS[0]}"
+
+pm_answered apt 0
+assert_eq "a clean exit is an answer" "0" "$?"
+pm_answered dnf 100
+assert_eq "dnf exit 100 is an answer" "0" "$?"
+pm_answered apt 100
+assert_eq "apt exit 100 is a failure" "1" "$?"
+pm_answered dnf 1
+assert_eq "dnf exit 1 is a failure" "1" "$?"
+
 # --- smoke: the real command -------------------------------------------------
-assert_eq "version" "opscheck 1.1.0" "$("$ROOT/bin/opscheck" --version)"
+assert_eq "version" "opscheck 1.1.1" "$("$ROOT/bin/opscheck" --version)"
 assert_contains "the help explains the timeout" "--timeout" "$("$ROOT/bin/opscheck" --help)"
 "$ROOT/bin/opscheck" --help >/dev/null 2>&1
 assert_eq "help exits zero" "0" "$?"

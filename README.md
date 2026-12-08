@@ -106,7 +106,7 @@ opscheck is a one-shot command, not a service: there is no daemon, no port, no s
 
    ```bash
    sudo make install PREFIX=/usr/local
-   /usr/local/bin/opscheck --version    # opscheck 1.1.0
+   /usr/local/bin/opscheck --version    # opscheck 1.1.1
    ```
 
 2. Run it once by hand and read the exit code:
@@ -199,6 +199,12 @@ Each check is a function that records one line. Adding a check means adding a na
 - Every string that comes from the host is escaped before it reaches the HTML report, so a hostname or a process name cannot inject markup.
 
 ## Changelog
+
+### 1.1.1
+
+- Fixed: `units` skipped a degraded systemd as "not reachable". `systemctl is-system-running` exits non zero for `degraded`, the state a failed unit leaves behind, so the check reported `skip` on exactly the host it exists for. It now reads the state rather than the exit code, and still skips when systemd is absent or offline.
+- Fixed: `updates` reported "no pending updates" when the package manager failed to answer, for example `E: dpkg was interrupted, you must manually run dpkg --configure -a`. A failed run is now a `skip` with the exit code, and `dnf`'s exit code 100, which means it has updates to report, is read as an answer instead of a failure.
+- Tests: 65 to 75 assertions, with a fake `systemctl` and `apt-get` on `PATH` so the graded paths are covered without a host that has them.
 
 ### 1.1.0
 

@@ -120,11 +120,22 @@ check_ssh() {
 }
 
 check_units() {
-  local failed
-  if ! have systemctl || ! systemctl is-system-running >/dev/null 2>&1; then
-    record units skip "systemd not reachable" "this host is probably a container"
+  local failed state
+  if ! have systemctl; then
+    record units skip "systemd not reachable" "systemctl is not installed"
     return 0
   fi
+  # `is-system-running` exits non zero for every state that is not `running`,
+  # and `degraded` is the one that has failed units behind it. Asking whether it
+  # exited zero would turn the case this check exists for into a skip.
+  state=$(systemctl is-system-running 2>/dev/null || true)
+  case "$state" in
+    running | degraded | starting | initializing | maintenance) ;;
+    *)
+      record units skip "systemd not reachable" "systemd answered: ${state:-nothing}"
+      return 0
+      ;;
+  esac
   failed=$(systemctl --failed --no-legend --plain 2>/dev/null | wc -l | tr -d ' ')
   if [ "${failed:-0}" -eq 0 ]; then
     record units ok "no failed units" "systemctl --failed is empty"
@@ -211,17 +222,27 @@ check_processes() {
 }
 
 check_updates() {
-  local count tool
+  local count tool rc
   if have apt-get; then
     tool=apt
-    count=$(timeout "$CHECK_TIMEOUT" apt-get -s -o Debug::NoLocking=1 -o APT::Get::List-Cleanup=0 upgrade 2>/dev/null | count_update_lines apt)
+    count=$(timeout "$CHECK_TIMEOUT" apt-get -s -o Debug::NoLocking=1 -o APT::Get::List-Cleanup=0 upgrade 2>/dev/null)
+    rc=$?
   elif have dnf; then
     tool=dnf
-    count=$(timeout "$CHECK_TIMEOUT" dnf -q check-update 2>/dev/null | count_update_lines dnf)
+    count=$(timeout "$CHECK_TIMEOUT" dnf -q check-update 2>/dev/null)
+    rc=$?
   else
     record updates skip "no package manager found" "looked for apt-get and dnf"
     return 0
   fi
+  # A package manager that could not answer is not a host with nothing to
+  # install: the difference between a clean machine and a broken dpkg.
+  if ! pm_answered "$tool" "$rc"; then
+    record updates skip "the package manager could not answer" \
+      "$tool exited $rc after ${CHECK_TIMEOUT}s, run it by hand to see why"
+    return 0
+  fi
+  count=$(printf '%s\n' "$count" | count_update_lines "$tool")
   if [ "${count:-0}" -eq 0 ]; then
     record updates ok "no pending updates" "the package manager reports nothing to upgrade"
   else

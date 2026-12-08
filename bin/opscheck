@@ -2,7 +2,7 @@
 # opscheck - audit a Linux host and write a report. Read only.
 set -uo pipefail
 
-VERSION="1.1.0"
+VERSION="1.1.1"
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 
 # Seconds the package manager may take when the updates check asks it something.
