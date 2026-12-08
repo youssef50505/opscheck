@@ -57,7 +57,7 @@ check_swap() {
 }
 
 check_disk() {
-  local worst=0 worst_mount="" line pct mount detail="" status
+  local worst=0 worst_mount="" pct mount detail="" status
   while read -r pct mount; do
     pct=${pct%\%}
     [ -n "$pct" ] || continue
