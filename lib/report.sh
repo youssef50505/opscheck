@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Renderers: text, json and a single file html report.
 # shellcheck shell=bash
+# shellcheck disable=SC2034  # these names are used by the files that source this one
 
 status_colour() {
   case "$1" in
@@ -12,7 +13,7 @@ status_colour() {
 }
 
 render_text() {
-  local i status summary
+  local i status
   printf '%sopscheck %s%s  %s  %s\n\n' "$C_BOLD" "$VERSION" "$C_OFF" "$(hostname 2>/dev/null || printf host)" "$(date '+%Y-%m-%d %H:%M %Z')"
   printf '%-6s  %-12s  %s\n' "STATUS" "CHECK" "SUMMARY"
   for i in "${!REC_IDS[@]}"; do

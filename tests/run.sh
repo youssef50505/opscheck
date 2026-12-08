@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Test suite: pure helpers with fixtures, then smoke tests of the real command.
 set -uo pipefail
+# shellcheck disable=SC2034  # these names are used by the files that source this one
 
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 # shellcheck source=../lib/common.sh

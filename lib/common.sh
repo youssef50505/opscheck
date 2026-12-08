@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Shared helpers: colours, small parsers and the record store.
 # shellcheck shell=bash
+# shellcheck disable=SC2034  # these names are used by the files that source this one
 
 if [ -t 1 ] && [ "${NO_COLOR:-0}" != "1" ] && [ "${COLOR:-1}" = "1" ]; then
   C_OK=$'\033[32m'
