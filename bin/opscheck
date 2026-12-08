@@ -63,13 +63,7 @@ while [ "$#" -gt 0 ]; do
       exit 0
       ;;
     --no-color)
-      COLOR=0
-      C_OK=""
-      C_WARN=""
-      C_FAIL=""
-      C_SKIP=""
-      C_BOLD=""
-      C_OFF=""
+      disable_colours
       shift
       ;;
     -V | --version)

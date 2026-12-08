@@ -11,6 +11,7 @@ ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 # shellcheck source=../lib/report.sh
 . "$ROOT/lib/report.sh"
 
+# shellcheck disable=SC2034  # the renderers read VERSION
 VERSION="test"
 PASS=0
 FAIL=0

@@ -3,6 +3,17 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2034  # these names are used by the files that source this one
 
+# disable_colours - plain output, used by --no-color and for pipes
+disable_colours() {
+  COLOR=0
+  C_OK=""
+  C_WARN=""
+  C_FAIL=""
+  C_SKIP=""
+  C_BOLD=""
+  C_OFF=""
+}
+
 if [ -t 1 ] && [ "${NO_COLOR:-0}" != "1" ] && [ "${COLOR:-1}" = "1" ]; then
   C_OK=$'\033[32m'
   C_WARN=$'\033[33m'
@@ -11,12 +22,7 @@ if [ -t 1 ] && [ "${NO_COLOR:-0}" != "1" ] && [ "${COLOR:-1}" = "1" ]; then
   C_BOLD=$'\033[1m'
   C_OFF=$'\033[0m'
 else
-  C_OK=""
-  C_WARN=""
-  C_FAIL=""
-  C_SKIP=""
-  C_BOLD=""
-  C_OFF=""
+  disable_colours
 fi
 
 have() {

@@ -78,7 +78,7 @@ EOF
 }
 
 check_inodes() {
-  local worst=0 line pct mount
+  local worst=0 pct mount
   while read -r pct mount; do
     pct=${pct%\%}
     [ -n "$pct" ] || continue
@@ -194,6 +194,7 @@ check_ports() {
 check_processes() {
   local top
   top=$(ps -eo rss=,comm= --sort=-rss 2>/dev/null | head -3 | awk '{ printf "%s(%s) ", $2, $1 }')
+  top=${top% }
   record processes ok "top 3 by resident memory" "${top:-ps returned nothing} (kB)"
 }
 
